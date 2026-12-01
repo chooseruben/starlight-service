@@ -14,17 +14,10 @@ struct EditAppointmentView: View {
     @State private var address: String
     @State private var date: Date
     @State private var notes: String
-    @State private var status: String
 
     @State private var showingAddressSearch = false
     @State private var showingCustomerPicker = false
 
-    private let statuses = [
-        "Scheduled",
-        "In Progress",
-        "Completed",
-        "Cancelled"
-    ]
 
     init(
         appointment: PlumbingAppointment,
@@ -39,7 +32,6 @@ struct EditAppointmentView: View {
         _address = State(initialValue: appointment.address)
         _date = State(initialValue: appointment.date)
         _notes = State(initialValue: appointment.notes)
-        _status = State(initialValue: appointment.status)
     }
 
     var body: some View {
@@ -110,14 +102,6 @@ struct EditAppointmentView: View {
                     )
                 }
 
-                Section("Job Status") {
-                    Picker("Status", selection: $status) {
-                        ForEach(statuses, id: \.self) { item in
-                            Text(item).tag(item)
-                        }
-                    }
-                }
-
                 Section("Job Notes") {
                     TextField(
                         "Notes",
@@ -172,7 +156,6 @@ struct EditAppointmentView: View {
         updated.address = address
         updated.date = date
         updated.notes = notes
-        updated.status = status
         updated.customerID = customerID
 
         onSave(updated)

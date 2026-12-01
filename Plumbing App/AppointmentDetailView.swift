@@ -146,6 +146,15 @@ struct AppointmentDetailView: View {
 
                     Divider()
                 }
+                
+                // MARK: - Job Estimate
+
+                JobEstimateSection(
+                    appointment: currentAppointment
+                )
+
+                Divider()
+
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Job Notes")

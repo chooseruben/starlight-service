@@ -157,59 +157,103 @@ struct CalendarView: View {
     private func appointmentCard(
         _ appointment: PlumbingAppointment
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(appointment.customerName)
-                    .font(.headline)
 
-                Spacer()
+        VStack(alignment: .leading, spacing: 12) {
 
-                Text(appointment.date, format: .dateTime.hour().minute())
-                    .foregroundStyle(.blue)
+            // MARK: - Open Job Details
+
+            NavigationLink {
+                AppointmentDetailView(
+                    appointment: appointment
+                )
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+
+                    HStack {
+                        Text(appointment.customerName)
+                            .font(.headline)
+
+                        Spacer()
+
+                        Text(
+                            appointment.date,
+                            format: .dateTime.hour().minute()
+                        )
+                        .foregroundStyle(.blue)
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Label(
+                        appointment.service,
+                        systemImage: "wrench"
+                    )
+
+                    if !appointment.notes.isEmpty {
+                        Text(appointment.notes)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: 65,
+                    alignment: .leading
+                )
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
-            Label(appointment.service, systemImage: "wrench")
+            // MARK: - Job Location
 
-            
             if !appointment.address.isEmpty {
-                AppointmentMapView(address: appointment.address)
+                AppointmentMapView(
+                    address: appointment.address
+                )
             }
 
+            // MARK: - Job Actions
 
-            if !appointment.notes.isEmpty {
-                Text(appointment.notes)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
-            
             HStack {
-                JobStatusMenu(appointmentID: appointment.id)
+
+                JobStatusMenu(
+                    appointmentID: appointment.id
+                )
 
                 Spacer()
 
                 Button {
                     activeSheet = .edit(appointment)
                 } label: {
-                    Label("Edit", systemImage: "pencil")
+                    Label(
+                        "Edit",
+                        systemImage: "pencil"
+                    )
                 }
                 .buttonStyle(.borderless)
 
-
                 Button(role: .destructive) {
-
                     appointments.removeAll {
                         $0.id == appointment.id
                     }
                 } label: {
                     Image(systemName: "trash")
                 }
+                .buttonStyle(.borderless)
             }
         }
         .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            alignment: .leading
+        )
         .background(Color.gray.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(
+            RoundedRectangle(cornerRadius: 14)
+        )
     }
 
     private var addAppointmentSheet: some View {

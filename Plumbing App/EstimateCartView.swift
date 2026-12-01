@@ -1,6 +1,8 @@
 
 import SwiftUI
 
+// MARK: - All Estimate Carts
+
 struct EstimateCartListView: View {
 
     @AppStorage(EstimateCartStore.storageKey)
@@ -24,7 +26,7 @@ struct EstimateCartListView: View {
                     "No Estimate Items Yet",
                     systemImage: "cart",
                     description: Text(
-                        "Select a service from the Price Book and add it to a customer job."
+                        "Select services from the Price Book to create an estimate cart."
                     )
                 )
             } else {
@@ -34,21 +36,16 @@ struct EstimateCartListView: View {
                             appointmentID: cart.appointmentID
                         )
                     } label: {
-                        VStack(
-                            alignment: .leading,
-                            spacing: 6
-                        ) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(cart.customerName)
                                 .font(.headline)
 
                             Text(cart.jobName)
                                 .font(.subheadline)
 
-                            Text(
-                                "\(cart.items.count) item(s)"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            Text("\(cart.items.count) item(s)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
 
                             Text(
                                 EstimateCartStore.money(
@@ -68,12 +65,24 @@ struct EstimateCartListView: View {
     }
 }
 
+// MARK: - Individual Estimate Cart
+
 struct EstimateCartDetailView: View {
 
     let appointmentID: UUID
 
     @AppStorage(EstimateCartStore.storageKey)
     private var cartsData: Data = Data()
+
+    @State private var editingItem: EstimateCartItem?
+    @State private var showingCustomItemEditor = false
+    @State private var itemPendingDeletion: EstimateCartItem?
+    @State private var showingClearCartConfirmation = false
+    @State private var pdfPreview: EstimatePDFDocument?
+    @State private var showingPDFError = false
+    @State private var pdfErrorMessage = ""
+
+
 
     private var cart: EstimateCartDraft? {
         let saved = (try? JSONDecoder().decode(
@@ -84,9 +93,24 @@ struct EstimateCartDetailView: View {
         return saved[appointmentID.uuidString]
     }
 
+    private var newCustomItem: EstimateCartItem {
+        EstimateCartItem(
+            serviceName: "",
+            servicePath: "Custom Item",
+            pricingOption: "Custom",
+            description: "",
+            unitPrice: "",
+            quantity: "1",
+            unitLabel: "Each"
+        )
+    }
+
     var body: some View {
         List {
             if let cart = cart {
+
+                // MARK: - Customer Information
+
                 Section("Customer Job") {
                     Text(cart.customerName)
                         .font(.headline)
@@ -97,57 +121,109 @@ struct EstimateCartDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Selected Services") {
+                // MARK: - Selected Services
+
+                Section {
                     ForEach(cart.items) { item in
-                        VStack(
-                            alignment: .leading,
-                            spacing: 8
-                        ) {
-                            Text(item.serviceName)
-                                .font(.headline)
+                        HStack(alignment: .center, spacing: 12) {
 
-                            Text(item.servicePath)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            VStack(
+                                alignment: .leading,
+                                spacing: 6
+                            ) {
+                                Text(item.serviceName)
+                                    .font(.headline)
 
-                            Text(item.pricingOption)
-                                .font(.subheadline)
-
-                            if !item.description.isEmpty {
-                                Text(item.description)
-                                    .font(.subheadline)
+                                Text(item.pricingOption)
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
+
+                                if !item.description.isEmpty {
+                                    Text(item.description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(3)
+                                }
+
+                                Text(
+                                    "\(item.quantity) \(item.unitLabel) × " +
+                                    PriceBookPricingStore.formatted(
+                                        item.unitPrice
+                                    )
+                                )
+                                .font(.subheadline)
                             }
 
-                            HStack {
-                                Text(
-                                    "\(item.quantity) \(item.unitLabel)"
-                                )
-                                .font(.caption)
+                            Spacer(minLength: 8)
 
-                                Spacer()
-
+                            VStack(alignment: .trailing, spacing: 10) {
                                 Text(
                                     EstimateCartStore.money(
                                         item.lineTotal
                                     )
                                 )
+                                .font(.subheadline)
                                 .fontWeight(.semibold)
+
+                                HStack(spacing: 8) {
+                                    Button {
+                                        editingItem = item
+                                    } label: {
+                                        Image(systemName: "pencil")
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityLabel("Edit \(item.serviceName)")
+
+                                    Button(role: .destructive) {
+                                        itemPendingDeletion = item
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .frame(width: 28, height: 28)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .tint(.red)
+                                    .accessibilityLabel("Delete \(item.serviceName)")
+                                }
                             }
+
                         }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, 8)
                     }
                     .onDelete { offsets in
-                        for index in offsets {
+                        let itemIDs = offsets.map {
+                            cart.items[$0].id
+                        }
+
+                        for itemID in itemIDs {
                             EstimateCartStore.removeItem(
-                                cart.items[index].id,
+                                itemID,
                                 from: appointmentID
                             )
                         }
                     }
+
+                    Button {
+                        showingCustomItemEditor = true
+                    } label: {
+                        Label(
+                            "Add Custom Item",
+                            systemImage: "plus.circle.fill"
+                        )
+                        .fontWeight(.medium)
+                    }
+                } header: {
+                    Text("Selected Items")
+                } footer: {
+                    Text(
+                        "Tap Edit to adjust a line item. Swipe left to remove an item."
+                    )
                 }
 
-                Section {
+                // MARK: - Estimate Total
+
+                Section("Estimate Summary") {
+
                     LabeledContent {
                         Text(
                             EstimateCartStore.money(
@@ -156,25 +232,259 @@ struct EstimateCartDetailView: View {
                         )
                         .font(.title3)
                         .fontWeight(.bold)
+                        .foregroundStyle(.blue)
                     } label: {
                         Text("Subtotal")
                             .font(.headline)
                     }
 
                     Text(
-                        "Taxes, discounts, and final estimates will be configured later."
+                        "This is a draft subtotal. Taxes and discounts have not been configured yet."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                    
+                    // MARK: - Edit Estimate Details
+
+                    NavigationLink {
+                        EstimateDetailsEditorView(
+                            appointmentID: appointmentID
+                        )
+                    } label: {
+                        Label(
+                            "Edit Estimate Details",
+                            systemImage: "square.and.pencil"
+                        )
+                        .font(.headline)
+                        .foregroundStyle(.blue)
+                    }
+
+                    // MARK: - Generate Estimate PDF
+
+                    Button {
+                        do {
+                            let url = try EstimatePDFGenerator.generate(
+                                cart: cart,
+                                company: CompanyProfileStore.load()
+                            )
+
+                            pdfPreview = EstimatePDFDocument(url: url)
+
+                        } catch {
+                            pdfErrorMessage = error.localizedDescription
+                            showingPDFError = true
+                        }
+                    } label: {
+                        Label(
+                            "Generate Estimate PDF",
+                            systemImage: "doc.richtext"
+                        )
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 7)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.blue)
+                    .controlSize(.regular)
+                    .disabled(cart.items.isEmpty)
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: 4,
+                            leading: 4,
+                            bottom: 4,
+                            trailing: 4
+                        )
+                    )
+                    .listRowBackground(Color.clear)
+                    
+                    // MARK: - Save PDF Snapshot
+
+                    Button {
+                        do {
+                            let company = CompanyProfileStore.load()
+
+                            let details = EstimateDetailsStore.load(
+                                for: appointmentID
+                            )
+
+                            // Generate the current draft PDF
+                            let temporaryURL = try EstimatePDFGenerator.generate(
+                                cart: cart,
+                                company: company
+                            )
+
+                            // Save a separate permanent local copy
+                            let savedEstimate = try FinalizedEstimateStore.finalize(
+                                pdfURL: temporaryURL,
+                                cart: cart,
+                                details: details
+                            )
+
+                            // Open the stored copy for verification
+                            let savedURL = try FinalizedEstimateStore.pdfURL(
+                                for: savedEstimate
+                            )
+
+                            pdfPreview = EstimatePDFDocument(url: savedURL)
+
+                        } catch {
+                            pdfErrorMessage = error.localizedDescription
+                            showingPDFError = true
+                        }
+                    } label: {
+                        Label(
+                            "Save PDF Snapshot",
+                            systemImage: "square.and.arrow.down"
+                        )
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 5)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.blue)
+                    .controlSize(.regular)
+                    .disabled(cart.items.isEmpty)
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: 4,
+                            leading: 4,
+                            bottom: 4,
+                            trailing: 4
+                        )
+                    )
+                    .listRowBackground(Color.clear)
+
+                    
+                    // MARK: - Saved Estimate History
+
+                    NavigationLink {
+                        SavedEstimateHistoryView(
+                            appointmentID: appointmentID
+                        )
+                    } label: {
+                        Label(
+                            "Saved Estimate History",
+                            systemImage: "clock.arrow.circlepath"
+                        )
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    }
+
+
                 }
+
+                
+                Button(role: .destructive) {
+                    showingClearCartConfirmation = true
+                } label: {
+                    Label(
+                        "Clear Entire Cart",
+                        systemImage: "trash"
+                    )
+                    .frame(maxWidth: .infinity)
+                }
+                .foregroundStyle(.red)
+
+
             } else {
                 ContentUnavailableView(
                     "Cart Is Empty",
-                    systemImage: "cart"
+                    systemImage: "cart",
+                    description: Text(
+                        "Add a service from the Price Book to start a draft estimate."
+                    )
                 )
             }
         }
         .navigationTitle("Estimate Cart")
         .navigationBarTitleDisplayMode(.inline)
+
+        // Edit an existing item
+        .sheet(item: $editingItem) { item in
+            EstimateCartItemEditorView(
+                item: item
+            ) { updated in
+                EstimateCartStore.updateItem(
+                    updated,
+                    in: appointmentID
+                )
+            }
+        }
+
+        // Add a new custom item
+        .sheet(isPresented: $showingCustomItemEditor) {
+            EstimateCartItemEditorView(
+                item: newCustomItem
+            ) { newItem in
+                EstimateCartStore.addCustomItem(
+                    newItem,
+                    to: appointmentID
+                )
+            }
+        }
+        .alert(
+            "Remove Item?",
+            isPresented: Binding(
+                get: { itemPendingDeletion != nil },
+                set: {
+                    if !$0 {
+                        itemPendingDeletion = nil
+                    }
+                }
+            )
+        ) {
+            Button("Cancel", role: .cancel) {
+                itemPendingDeletion = nil
+            }
+
+            Button("Remove", role: .destructive) {
+                if let item = itemPendingDeletion {
+                    EstimateCartStore.removeItem(
+                        item.id,
+                        from: appointmentID
+                    )
+                }
+
+                itemPendingDeletion = nil
+            }
+        } message: {
+            Text(
+                "This item will be removed from the draft estimate."
+            )
+        }
+
+        .confirmationDialog(
+            "Clear Entire Cart?",
+            isPresented: $showingClearCartConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Clear All Items", role: .destructive) {
+                EstimateCartStore.clearCart(
+                    for: appointmentID
+                )
+            }
+
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "All items in this draft estimate will be removed. The customer and appointment will not be deleted."
+            )
+        }
+        
+        .sheet(item: $pdfPreview) { document in
+            EstimatePDFPreviewView(url: document.url)
+        }
+
+        .alert(
+            "Could Not Generate PDF",
+            isPresented: $showingPDFError
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(pdfErrorMessage)
+        }
     }
 }

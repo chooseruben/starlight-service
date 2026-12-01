@@ -1,10 +1,18 @@
 import SwiftUI
 
 struct PriceBookView: View {
+    
+    let targetAppointmentID: UUID?
+
+    init(targetAppointmentID: UUID? = nil) {
+        self.targetAppointmentID = targetAppointmentID
+    }
+
 
     private let items = PriceBookData.rootItems
 
     @State private var searchText = ""
+    @State private var showingCompanySettings = false
 
     @AppStorage(PriceBookFavoritesStore.storageKey)
     private var favoritesData: Data = Data()
@@ -93,7 +101,15 @@ struct PriceBookView: View {
             .navigationTitle("Price Book")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+
+                    Button {
+                        showingCompanySettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Company Settings")
+
                     NavigationLink {
                         EstimateCartListView()
                     } label: {
@@ -102,6 +118,10 @@ struct PriceBookView: View {
                     .accessibilityLabel("View Estimate Carts")
                 }
             }
+            .sheet(isPresented: $showingCompanySettings) {
+                CompanySettingsView()
+            }
+
 
         }
     }
@@ -185,8 +205,10 @@ struct PriceBookView: View {
                     NavigationLink {
                         PriceBookDetailView(
                             item: item,
-                            path: item.title
+                            path: item.title,
+                            targetAppointmentID: targetAppointmentID
                         )
+
                     } label: {
                         PriceBookCard(item: item)
                     }
@@ -204,8 +226,10 @@ struct PriceBookView: View {
         NavigationLink {
             PriceBookDetailView(
                 item: entry.item,
-                path: entry.path
+                path: entry.path,
+                targetAppointmentID: targetAppointmentID
             )
+
         } label: {
             HStack(spacing: 12) {
 
@@ -342,11 +366,17 @@ struct PriceBookCategoryIcon: View {
 struct PriceBookDetailView: View {
     let item: PriceBookItem
     let path: String
+    let targetAppointmentID: UUID?
 
     var body: some View {
         Group {
             if item.isLeaf {
-                PriceBookLeafView(item: item, path: path)
+                PriceBookLeafView(
+                    item: item,
+                    path: path,
+                    targetAppointmentID: targetAppointmentID
+                )
+
             } else {
                 List {
                     Section {
@@ -354,8 +384,10 @@ struct PriceBookDetailView: View {
                             NavigationLink {
                                 PriceBookDetailView(
                                     item: child,
-                                    path: "\(path) / \(child.title)"
+                                    path: "\(path) / \(child.title)",
+                                    targetAppointmentID: targetAppointmentID
                                 )
+
                             } label: {
                                 HStack(spacing: 12) {
                                     if let icon = child.icon {
@@ -406,6 +438,7 @@ struct PriceBookLeafView: View {
 
     let item: PriceBookItem
     let path: String
+    let targetAppointmentID: UUID?
 
     @AppStorage(PriceBookPricingStore.storageKey)
     private var pricingData: Data = Data()
@@ -689,9 +722,11 @@ struct PriceBookLeafView: View {
                 path: path,
                 prices: prices,
                 descriptions: descriptions,
-                configuration: configuration
+                configuration: configuration,
+                targetAppointmentID: targetAppointmentID
             )
         }
+
 
     }
 

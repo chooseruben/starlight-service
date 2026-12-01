@@ -124,7 +124,56 @@ enum EstimateCartStore {
 
         saveAll(carts)
     }
+    
+    static func updateItem(
+        _ updatedItem: EstimateCartItem,
+        in appointmentID: UUID
+    ) {
+        var carts = load()
+        let key = appointmentID.uuidString
 
+        guard var draft = carts[key],
+              let index = draft.items.firstIndex(
+                  where: { $0.id == updatedItem.id }
+              ) else {
+            return
+        }
+
+        draft.items[index] = updatedItem
+        carts[key] = draft
+
+        saveAll(carts)
+    }
+
+    static func addCustomItem(
+        _ item: EstimateCartItem,
+        to appointmentID: UUID
+    ) {
+        var carts = load()
+        let key = appointmentID.uuidString
+
+        guard var draft = carts[key] else {
+            return
+        }
+
+        draft.items.append(item)
+        carts[key] = draft
+
+        saveAll(carts)
+    }
+    
+    static func clearCart(
+        for appointmentID: UUID
+    ) {
+        var carts = load()
+
+        carts.removeValue(
+            forKey: appointmentID.uuidString
+        )
+
+        saveAll(carts)
+    }
+    
     static func money(_ value: Decimal) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency

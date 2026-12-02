@@ -10,8 +10,11 @@ enum EstimatePDFGenerator {
 
     static func generate(
         cart: EstimateCartDraft,
-        company: CompanyProfile
+        company: CompanyProfile,
+        issuedEstimateNumber: String? = nil,
+        issuedDate: Date? = nil
     ) throws -> URL {
+
 
         guard !cart.items.isEmpty else {
             throw PDFError.emptyCart
@@ -21,15 +24,18 @@ enum EstimatePDFGenerator {
             x: 0, y: 0, width: 612, height: 792
         )
         let margin: CGFloat = 40
-        let contentWidth = page.width - margin * 2
 
         let format = UIGraphicsPDFRendererFormat()
+        let isIssued = issuedEstimateNumber != nil
         format.documentInfo = [
             kCGPDFContextTitle as String:
-                "Starlight Plumbing Draft Estimate",
+                isIssued
+                    ? "Starlight Plumbing Estimate"
+                    : "Starlight Plumbing Draft Estimate",
             kCGPDFContextCreator as String:
                 "StarLight Service"
         ]
+
 
         let renderer = UIGraphicsPDFRenderer(
             bounds: page,
@@ -205,12 +211,13 @@ enum EstimatePDFGenerator {
             // MARK: - Estimate Header
 
             drawText(
-                "ESTIMATE — DRAFT",
+                isIssued ? "ESTIMATE" : "ESTIMATE — DRAFT",
                 font: .boldSystemFont(ofSize: 18)
             )
-            
+
+
             drawText(
-                "Estimate #: \(details.estimateNumber)",
+                "Estimate #: \(issuedEstimateNumber ?? details.estimateNumber)",
                 font: .boldSystemFont(ofSize: 11)
             )
 
@@ -232,6 +239,17 @@ enum EstimatePDFGenerator {
                 "Prepared: \(dateText)",
                 color: .darkGray
             )
+            
+            if let issuedDate {
+                drawText(
+                    "Issued: " + issuedDate.formatted(
+                        date: .abbreviated,
+                        time: .omitted
+                    ),
+                    color: .darkGray
+                )
+            }
+
 
             y += 10
 
@@ -410,14 +428,26 @@ enum EstimatePDFGenerator {
 
             y += 14
 
-            drawText(
-                "Draft only. Taxes, discounts, and other " +
-                "adjustments have not been configured. " +
-                "This document is not an invoice or a " +
-                "signed agreement.",
-                font: .systemFont(ofSize: 9),
-                color: .darkGray
-            )
+            if isIssued {
+                drawText(
+                    "This estimate reflects the services and " +
+                    "amounts listed above. Customer approval " +
+                    "and applicable terms are handled separately. " +
+                    "This document is not a payment receipt.",
+                    font: .systemFont(ofSize: 9),
+                    color: .darkGray
+                )
+            } else {
+                drawText(
+                    "Draft only. Taxes, discounts, and other " +
+                    "adjustments have not been configured. " +
+                    "This document is not an invoice or a " +
+                    "signed agreement.",
+                    font: .systemFont(ofSize: 9),
+                    color: .darkGray
+                )
+            }
+
         }
 
         let filename = "Starlight-Estimate-\(UUID().uuidString).pdf"

@@ -81,6 +81,8 @@ struct EstimateCartDetailView: View {
     @State private var pdfPreview: EstimatePDFDocument?
     @State private var showingPDFError = false
     @State private var pdfErrorMessage = ""
+    @State private var showingFinalizeConfirmation = false
+
 
 
 
@@ -277,9 +279,10 @@ struct EstimateCartDetailView: View {
                         }
                     } label: {
                         Label(
-                            "Generate Estimate PDF",
-                            systemImage: "doc.richtext"
+                            "Preview Estimate",
+                            systemImage: "eye"
                         )
+
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -299,52 +302,22 @@ struct EstimateCartDetailView: View {
                     )
                     .listRowBackground(Color.clear)
                     
-                    // MARK: - Save PDF Snapshot
+                    // MARK: - Finalize Estimate
 
                     Button {
-                        do {
-                            let company = CompanyProfileStore.load()
-
-                            let details = EstimateDetailsStore.load(
-                                for: appointmentID
-                            )
-
-                            // Generate the current draft PDF
-                            let temporaryURL = try EstimatePDFGenerator.generate(
-                                cart: cart,
-                                company: company
-                            )
-
-                            // Save a separate permanent local copy
-                            let savedEstimate = try FinalizedEstimateStore.finalize(
-                                pdfURL: temporaryURL,
-                                cart: cart,
-                                details: details
-                            )
-
-                            // Open the stored copy for verification
-                            let savedURL = try FinalizedEstimateStore.pdfURL(
-                                for: savedEstimate
-                            )
-
-                            pdfPreview = EstimatePDFDocument(url: savedURL)
-
-                        } catch {
-                            pdfErrorMessage = error.localizedDescription
-                            showingPDFError = true
-                        }
+                        showingFinalizeConfirmation = true
                     } label: {
                         Label(
-                            "Save PDF Snapshot",
-                            systemImage: "square.and.arrow.down"
+                            "Finalize Estimate",
+                            systemImage: "checkmark.seal.fill"
                         )
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 5)
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.blue)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.green)
                     .controlSize(.regular)
                     .disabled(cart.items.isEmpty)
                     .listRowInsets(
@@ -356,6 +329,41 @@ struct EstimateCartDetailView: View {
                         )
                     )
                     .listRowBackground(Color.clear)
+                    .confirmationDialog(
+                        "Finalize This Estimate?",
+                        isPresented: $showingFinalizeConfirmation,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Finalize & Save Estimate") {
+                            do {
+                                let savedEstimate = try FinalizedEstimateStore.issue(
+                                    cart: cart,
+                                    details: EstimateDetailsStore.load(
+                                        for: appointmentID
+                                    ),
+                                    company: CompanyProfileStore.load()
+                                )
+
+                                let savedURL = try FinalizedEstimateStore.pdfURL(
+                                    for: savedEstimate
+                                )
+
+                                pdfPreview = EstimatePDFDocument(url: savedURL)
+
+                            } catch {
+                                pdfErrorMessage = error.localizedDescription
+                                showingPDFError = true
+                            }
+                        }
+
+                        Button("Cancel", role: .cancel) {}
+
+                    } message: {
+                        Text(
+                            "This creates a separately saved, numbered estimate PDF. Later changes to the draft will not alter this issued version."
+                        )
+                    }
+
 
                     
                     // MARK: - Saved Estimate History
@@ -366,7 +374,7 @@ struct EstimateCartDetailView: View {
                         )
                     } label: {
                         Label(
-                            "Saved Estimate History",
+                            "Estimate History",
                             systemImage: "clock.arrow.circlepath"
                         )
                         .font(.subheadline)

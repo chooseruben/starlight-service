@@ -7,6 +7,10 @@ struct SavedEstimateHistoryView: View {
 
     @AppStorage(FinalizedEstimateStore.storageKey)
     private var savedEstimatesData: Data = Data()
+    
+    @AppStorage(EstimateApprovalStore.storageKey)
+    private var approvalsData: Data = Data()
+
 
     @State private var selectedPDF: EstimatePDFDocument?
     @State private var showingFileError = false
@@ -24,17 +28,35 @@ struct SavedEstimateHistoryView: View {
             .filter { $0.appointmentID == appointmentID }
             .sorted { $0.finalizedDate > $1.finalizedDate }
     }
+    
+    // MARK: - Customer Approval Status
+
+    private func approvalStatus(
+        for estimate: FinalizedEstimate
+    ) -> EstimateApprovalStatus? {
+
+        let records = (
+            try? JSONDecoder().decode(
+                [String: EstimateApprovalRecord].self,
+                from: approvalsData
+            )
+        ) ?? [:]
+
+        return records[estimate.id.uuidString]?.status
+    }
+
 
     var body: some View {
         List {
             if savedEstimates.isEmpty {
                 ContentUnavailableView(
-                    "No Saved Estimates",
+                    "No Estimates Yet",
                     systemImage: "doc.text",
                     description: Text(
-                        "Save a PDF snapshot from the Estimate Cart to see it here."
+                        "Finalize an estimate from the Estimate Cart to see it here."
                     )
                 )
+
             } else {
                 Section("Saved PDF Copies") {
                     ForEach(savedEstimates) { estimate in
@@ -44,9 +66,16 @@ struct SavedEstimateHistoryView: View {
                         } label: {
                             HStack(spacing: 12) {
 
-                                Image(systemName: "doc.text.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(.blue)
+                                Image(
+                                    systemName: estimate.isIssued
+                                        ? "checkmark.seal.fill"
+                                        : "doc.text.fill"
+                                )
+                                .font(.title2)
+                                .foregroundStyle(
+                                    estimate.isIssued ? .green : .gray
+                                )
+
 
                                 VStack(
                                     alignment: .leading,
@@ -67,9 +96,25 @@ struct SavedEstimateHistoryView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
 
-                                    Text("Saved Draft Copy")
+                                    if estimate.isIssued {
+
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "checkmark.circle.fill")
+
+                                            Text(
+                                                "Issued Estimate · Revision \(estimate.revisionNumber ?? 1)"
+                                            )
+                                        }
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.green)
+
+                                    } else {
+
+                                        Text("Saved Draft Snapshot")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+
                                 }
 
                                 Spacer()
@@ -90,11 +135,57 @@ struct SavedEstimateHistoryView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        
+                        // MARK: - Customer Approval
+
+                        if estimate.isIssued {
+
+                            HStack(spacing: 8) {
+
+                                if let status = approvalStatus(for: estimate) {
+
+                                    Image(
+                                        systemName: status == .approved
+                                            ? "checkmark.circle.fill"
+                                            : "xmark.circle.fill"
+                                    )
+                                    .foregroundStyle(
+                                        status == .approved ? .green : .red
+                                    )
+
+                                    Text(status.rawValue)
+                                        .foregroundStyle(
+                                            status == .approved ? .green : .red
+                                        )
+
+                                } else {
+
+                                    Image(systemName: "clock")
+                                        .foregroundStyle(.secondary)
+
+                                    Text("Awaiting Customer Decision")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .font(.caption)
+
+                            NavigationLink {
+                                EstimateApprovalView(estimate: estimate)
+                            } label: {
+                                Label(
+                                    "Customer Approval",
+                                    systemImage: "checkmark.shield"
+                                )
+                                .font(.subheadline)
+                                .foregroundStyle(.blue)
+                            }
+                        }
+
                     }
                 }
             }
         }
-        .navigationTitle("Saved Estimates")
+        .navigationTitle("Estimate History")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedPDF) { document in
             EstimatePDFPreviewView(url: document.url)

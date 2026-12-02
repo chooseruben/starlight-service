@@ -12,12 +12,20 @@ struct FinalizedEstimate: Identifiable, Codable, Equatable {
     var customerName: String
 
     var finalizedDate: Date
-
     var subtotal: Decimal
 
-    // The stored PDF filename
     var pdfFilename: String
+
+    // New fields for issued estimates.
+    // Optional so older saved records remain compatible.
+    var revisionNumber: Int? = nil
+    var issuedDate: Date? = nil
+
+    var isIssued: Bool {
+        issuedDate != nil
+    }
 }
+
 
 // MARK: - Finalized Estimate Storage
 
@@ -88,8 +96,12 @@ enum FinalizedEstimateStore {
     static func finalize(
         pdfURL: URL,
         cart: EstimateCartDraft,
-        details: EstimateDetails
+        details: EstimateDetails,
+        issuedEstimateNumber: String? = nil,
+        revisionNumber: Int? = nil,
+        issuedDate: Date? = nil
     ) throws -> FinalizedEstimate {
+
 
         let id = UUID()
 
@@ -109,12 +121,16 @@ enum FinalizedEstimateStore {
         let record = FinalizedEstimate(
             id: id,
             appointmentID: cart.appointmentID,
-            estimateNumber: details.estimateNumber,
+            estimateNumber: issuedEstimateNumber
+                ?? details.estimateNumber,
             customerName: cart.customerName,
             finalizedDate: Date(),
             subtotal: cart.subtotal,
-            pdfFilename: filename
+            pdfFilename: filename,
+            revisionNumber: revisionNumber,
+            issuedDate: issuedDate
         )
+
 
         var records = loadAll()
         records.append(record)
@@ -154,5 +170,102 @@ enum FinalizedEstimateStore {
         }
 
         return url
+    }
+    
+    // MARK: - Issue Official Estimate
+
+    static func issue(
+        cart: EstimateCartDraft,
+        details: EstimateDetails,
+        company: CompanyProfile
+    ) throws -> FinalizedEstimate {
+
+        // Validate the customer and estimate items.
+
+        guard !cart.items.isEmpty else {
+            throw IssueError.emptyCart
+        }
+
+        guard !cart.customerName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty else {
+            throw IssueError.missingCustomer
+        }
+
+        guard !company.name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty else {
+            throw IssueError.missingCompany
+        }
+
+        // Find the highest previously issued revision
+        // for this appointment.
+
+        let previousIssues = load(
+            for: cart.appointmentID
+        )
+
+        let highestRevision = previousIssues
+            .compactMap { $0.revisionNumber }
+            .max() ?? 0
+
+        let nextRevision = highestRevision + 1
+
+        let revisionSuffix = String(
+            format: "R%02d",
+            nextRevision
+        )
+
+        let officialNumber =
+            "\(details.estimateNumber)-\(revisionSuffix)"
+
+        let issueDate = Date()
+
+        // Generate a PDF without the DRAFT heading.
+
+        let temporaryURL = try EstimatePDFGenerator.generate(
+            cart: cart,
+            company: company,
+            issuedEstimateNumber: officialNumber,
+            issuedDate: issueDate
+        )
+
+        defer {
+            try? FileManager.default.removeItem(
+                at: temporaryURL
+            )
+        }
+
+        // Preserve the issued document as its own file.
+
+        return try finalize(
+            pdfURL: temporaryURL,
+            cart: cart,
+            details: details,
+            issuedEstimateNumber: officialNumber,
+            revisionNumber: nextRevision,
+            issuedDate: issueDate
+        )
+    }
+
+    // MARK: - Issue Validation Errors
+
+    enum IssueError: LocalizedError {
+        case emptyCart
+        case missingCustomer
+        case missingCompany
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyCart:
+                return "Add at least one item before issuing an estimate."
+
+            case .missingCustomer:
+                return "Enter a customer name before issuing an estimate."
+
+            case .missingCompany:
+                return "Enter the business name in Company Settings."
+            }
+        }
     }
 }
